@@ -92,6 +92,12 @@ const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/shotoku
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-18 の分）
   const P0 = G.make(G.dailyTags("2026-11-18")[0]);
   check("第1回（2026-11-18）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
+  // 2026-12-24 の日から、正解が大きさの真ん中ばかりにならない（以前は4択の93%が真ん中。2026-12-22 磨く回）。過去の日の選び肢は変えない
+  const yn = (o) => +String(o).replace(/[^\d]/g, ""), rankCnt = [0, 0, 0, 0]; let rankBad = 0;
+  for (const k of G.KINDS) for (let s = 0; s < 40; s++) { const P = G.make(`${k.id}|2026-12-25:r${s}`), v = P.opts.map(yn), a = yn(P.ans); if (new Set(v).size !== 4 || !v.includes(a)) { rankBad++; continue; } rankCnt[[...v].sort((x, y) => x - y).indexOf(a)]++; }
+  const rankN = rankCnt.reduce((x, y) => x + y, 0), mid = (rankCnt[1] + rankCnt[2]) / rankN;
+  check("2026-12-24 の日から：まちがいの選び肢が重ならず、正解の大きさの順がばらける（真ん中は 5割±2割。いちばん小さい・大きいにも同じだけ出る）", rankBad === 0 && mid > 0.3 && mid < 0.7 && rankCnt[0] > rankN * 0.15 && rankCnt[3] > rankN * 0.15, `${rankCnt.join("/")} 悪い${rankBad}`);
+  check("2026-12-23 までの日の選び肢は、直す前のまま（過去の日を変えない）", JSON.stringify(G.make("p5_baito|2026-12-10:d0").opts) === JSON.stringify(["82,000円", "90,200円", "73,800円", "66,500円"]) && JSON.stringify(G.make("p10_kaisha|2026-12-23:d2").opts) === JSON.stringify(["130,000円", "92,500円", "162,500円", "357,500円"]));
 }
 
 // ---- 2. ファイルの中身 ----

@@ -106,8 +106,11 @@
   function pickN(R, a, n) { return shuffle(R, a).slice(0, n); }
   // part:pickN:end
 
+  // 2026-12-24 の日からは、まちがいの選び肢を「正解より小さい数・大きい数」の個数を決めて作り、正解が大きさの順でばらける（それまでは、正解がいつも大きさの真ん中だった：4択の93%。2026-12-22 磨く回）。
+  // 過去の日の問題は変えない。日付つきの tag（種類|日付:…）が NEW_OPTS より前なら、前のやり方で作る
+  const NEW_OPTS = "2026-12-24", newOpts = (tag) => { const m = /\|(\d{4}-\d{2}-\d{2}):/.exec(String(tag)); return !m || m[1] >= NEW_OPTS; };
   function maker(id, sent, lo, hi, step, frac) {
-    return (R) => {
+    return (R, lv, nu) => {
       const n = Math.floor((hi - lo) / step), base = lo + ri(R, 0, n) * step, amt = frac ? base + ri(R, 1, 999) : base;
       const ans = taxOf(amt), a = cut(amt), i = rowOf(amt), [, r, d] = TAB[i];
       const sentence = sent.replace("＄", yen(amt));
@@ -120,7 +123,14 @@
       // 足りないときは、答えの1割ずつ上と下の額（1万円未満は10円単位、ほかは100円単位）を足す（どの問題も選び肢は4つ）
       const u = ans < 10000 ? 10 : 100;
       for (const k of [1, -1, 2, -2, 3, 4, 5, 6]) { if (new Set(wrong0).size >= 3) break; const x = Math.round((ans * (1 + k / 10)) / u) * u || u * (k + 8); if (ok(x) && !wrong0.includes(x)) wrong0.push(x); }
-      const wrong = pickN(R, [...new Set(wrong0)].sort((x, y) => x - y), 3);
+      let wrong;
+      if (nu) {
+        // 正解より小さいまちがい rk 個・大きいまちがい 3-rk 個（rk は 0〜3 から等しい確率）。足りない側は、答えの1割ずつ下・上の額で足す
+        const un = ans < 1000 ? 1 : ans < 10000 ? 10 : 100, lowP = new Set(wrong0.filter((x) => x < ans)), highP = new Set(wrong0.filter((x) => x > ans));
+        for (let k = 1; k <= 9; k++) { const dn = Math.round((ans * (1 - k / 10)) / un) * un, up = Math.round((ans * (1 + k / 10)) / un) * un; if (ok(dn) && dn < ans) lowP.add(dn); if (ok(up) && up > ans) highP.add(up); }
+        const rk = ri(R, 0, 3), low = pickN(R, [...lowP].sort((x, y) => x - y), rk), high = pickN(R, [...highP].sort((x, y) => x - y), 3 - rk);
+        wrong = [...low, ...high];
+      } else wrong = pickN(R, [...new Set(wrong0)].sort((x, y) => x - y), 3);
       const opts = shuffle(R, [ans, ...wrong]).map(yen);
       return { type: "act", q: `${sentence}　所得税はいくら？`, opts, ans: yen(ans), rev: false, full: `${sentence} → ${yen(a)}×${r}％−${yen(d)}＝${yen(ans)}`, amt, tax: ans, grp: grpOf(amt), v: `${amt}` };
     };
@@ -141,7 +151,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = k.make(rng(seedOf(tag)), k.lv, newOpts(tag));
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.col], src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
